@@ -1,0 +1,32 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        python: ["3.8", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - run: pip install pytest
+      - run: python -m pytest -q
+      - name: PowerShell alias parses (pwsh 7 and Windows PowerShell 5.1)
+        shell: pwsh
+        run: |
+          $src = python -m oops --alias powershell | Out-String
+          foreach ($exe in 'pwsh', 'powershell') {
+            $errs = & $exe -NoProfile -Command "`$e=`$null; [void][Management.Automation.Language.Parser]::ParseInput(@'`n$src`n'@, [ref]`$null, [ref]`$e); `$e.Count"
+            if ([int]$errs -ne 0) { throw "$exe found $errs parse errors" }
+          }
+      - name: Real error text round-trip (PowerShell rerun)
+        shell: pwsh
+        run: |
+          $fix = python -m oops --shell powershell -y --command "gti status"
+          if ($fix -ne 'git status') { throw "got: $fix" }
+      - name: cmd batch hand-off
+        shell: cmd
+        run: |
+          python -m oops --shell cmd -y --command "which python" --out-file "%TEMP%\oops-ci.cmd"
+          call "%TEMP%\oops-ci.cmd"

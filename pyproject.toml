@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oops-win"
+version = "0.1.0"
+description = "Fix your last mistyped command in PowerShell and cmd.exe (a Windows-native take on thefuck)"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+dependencies = []
+classifiers = ["Operating System :: Microsoft :: Windows", "Environment :: Console"]
+
+[project.scripts]
+oops-win = "oops.cli:main"
+
+[tool.setuptools]
+packages = ["oops", "oops.shells", "oops.rules"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
