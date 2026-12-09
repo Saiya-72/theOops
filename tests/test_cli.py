@@ -128,3 +128,14 @@ def test_rerun_captures_output_and_times_out():
     start = time.time()
     assert Sh().rerun("echo early; sleep 30", 1).strip() == "early"
     assert time.time() - start < 5
+
+
+def test_install_powershell_profiles(tmp_path, monkeypatch):
+    monkeypatch.setattr(PowerShell, "_documents_dir", staticmethod(lambda: tmp_path))
+    msg = PowerShell().install("oops", "C:\\Py\\python.exe")
+    p51 = tmp_path / "WindowsPowerShell" / "profile.ps1"
+    p7 = tmp_path / "PowerShell" / "profile.ps1"
+    assert p51.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert "-m oops --alias powershell" in p7.read_text(encoding="utf-8-sig")
+    assert "Already installed" in PowerShell().install("oops", "C:\\Py\\python.exe")
+    assert p51.read_text(encoding="utf-8-sig").count(">>> oops >>>") == 1

@@ -151,26 +151,51 @@ class PowerShell(Shell):
         return (ALIAS_TEMPLATE.replace("__ALIAS__", alias_name)
                 .replace("'__PYTHON__'", ps_literal(python_exe)))
 
-    def install(self, alias_name: str, python_exe: str) -> str:
-        profile = self._profile_path()
-        if profile is None:
-            raise RuntimeError("Could not locate your PowerShell profile ($PROFILE).")
+    def install(self, alias_name: str, python_exe: str, profile: Optional[str] = None) -> str:
+        """Add the hook to the CurrentUserAllHosts profile of PowerShell 5.1 and 7."""
+        targets = [Path(profile)] if profile else self._profile_paths()
+        if not targets:
+            raise RuntimeError("Could not locate your Documents folder; "
+                               "pass --profile $PROFILE explicitly.")
         marker = "# >>> oops >>>"
         block = (f"{marker}\n"
                  f"& {ps_literal(python_exe)} -m oops --alias powershell "
                  f"--alias-name {alias_name} | Out-String | Invoke-Expression\n"
                  "# <<< oops <<<\n")
-        text = profile.read_text(encoding="utf-8-sig") if profile.exists() else ""
-        if marker in text:
-            return f"Already installed in {profile}"
-        profile.parent.mkdir(parents=True, exist_ok=True)
-        with profile.open("a", encoding="utf-8") as fh:
-            fh.write(("\n" if text and not text.endswith("\n") else "") + block)
-        return f"Added oops to {profile}. Restart PowerShell or run: . $PROFILE"
+        report = []
+        for path in targets:
+            text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
+            if marker in text:
+                report.append(f"Already installed in {path}")
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # A BOM keeps Windows PowerShell 5.1 from misreading the file as ANSI.
+            new_text = text + ("\n" if text and not text.endswith("\n") else "") + block
+            path.write_text(new_text, encoding="utf-8-sig")
+            report.append(f"Added oops to {path}")
+        return "\n".join(report) + "\nOpen a new PowerShell window (or run: . $PROFILE.CurrentUserAllHosts)"
 
-    def _profile_path(self) -> Optional[Path]:
-        out = self._query("$PROFILE.CurrentUserAllHosts")
-        return Path(out.strip()) if out and out.strip() else None
+    @staticmethod
+    def _documents_dir() -> Optional[Path]:
+        if WINDOWS:
+            try:  # follows OneDrive / folder redirection, unlike %USERPROFILE%\\Documents
+                import ctypes
+                from ctypes import wintypes
+                buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+                if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0:  # CSIDL_PERSONAL
+                    return Path(buf.value)
+            except Exception:
+                pass
+        home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+        docs = Path(home) / "Documents"
+        return docs if docs.is_dir() else None
+
+    def _profile_paths(self) -> List[Path]:
+        docs = self._documents_dir()
+        if docs is None:
+            return []
+        return [docs / "WindowsPowerShell" / "profile.ps1",   # Windows PowerShell 5.1
+                docs / "PowerShell" / "profile.ps1"]          # PowerShell 7+
 
 
 ALIAS_TEMPLATE = r"""

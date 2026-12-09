@@ -21,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"oops {__version__}")
     p.add_argument("--alias", metavar="SHELL", help="print the integration for powershell|cmd")
     p.add_argument("--install", metavar="SHELL", help="install the integration for powershell|cmd")
+    p.add_argument("--profile", help="PowerShell profile file to install into (default: auto)")
     p.add_argument("--alias-name", default="oops", help="name of the shell command (default: oops)")
     p.add_argument("--shell", help="shell the command came from: powershell|cmd")
     p.add_argument("--command", help="command to fix (default: last one in shell history)")
@@ -53,7 +54,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.install:
         try:
-            print(get_shell(args.install).install(args.alias_name, _python_exe()))
+            shell = get_shell(args.install)
+            if args.profile and shell.name == "powershell":
+                print(shell.install(args.alias_name, _python_exe(), profile=args.profile))
+            else:
+                print(shell.install(args.alias_name, _python_exe()))
         except Exception as exc:
             print(f"oops: install failed: {exc}", file=sys.stderr)
             return 1
