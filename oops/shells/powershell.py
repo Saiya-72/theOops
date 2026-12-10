@@ -7,7 +7,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Set
 
 from ..conf import cache_dir
 from ..utils import WINDOWS, which
@@ -57,6 +57,14 @@ def ps_literal(s: str) -> str:
         else:
             out.append(ch)
     return '"' + "".join(out) + '"'
+
+
+# Aliases PowerShell defines so Unix and cmd habits work (about_Aliases). People
+# type these as commands in their own right, so they compete on equal terms.
+COMPATIBILITY_ALIASES = frozenset(
+    "cat cd chdir clear cls copy cp curl del diff dir echo erase h history kill lp ls man md "
+    "mount move mv popd ps pushd pwd r rd ren rm rmdir set sleep sort start tee type wget "
+    "where write".split())
 
 
 def _builtin_powershell() -> Optional[str]:
@@ -109,29 +117,44 @@ class PowerShell(Shell):
         return self.decode(res.stdout) if res.returncode == 0 else None
 
     def known_commands(self) -> List[str]:
-        return sorted(set(super().known_commands()) | set(self._ps_commands()))
+        return sorted(set(super().known_commands()) | set(self._ps_commands()["names"]))
 
-    def _ps_commands(self) -> List[str]:
+    def demoted_commands(self) -> Set[str]:
+        """PowerShell's own abbreviations (gi, gc, gps...): a typo that is
+        equally close to one of these and to a real program means the program."""
+        return {a for a in self._ps_commands()["aliases"] if a.lower() not in COMPATIBILITY_ALIASES}
+
+    def _ps_commands(self) -> Dict[str, List[str]]:
+        fallback = {"names": list(FALLBACK_COMMANDS), "aliases": []}
         if not WINDOWS and not which(self.exe):
-            return list(FALLBACK_COMMANDS)
+            return fallback
         key = hashlib.sha1(self.exe.encode()).hexdigest()[:10]
-        cache = cache_dir() / f"ps-commands-{key}.json"
+        cache = cache_dir() / f"ps-commands-v2-{key}.json"
         try:
             if cache.exists() and time.time() - cache.stat().st_mtime < 24 * 3600:
-                return json.loads(cache.read_text(encoding="utf-8"))
+                data = json.loads(cache.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and {"names", "aliases"} <= set(data):
+                    return data
         except (OSError, ValueError):
             pass
-        out = self._query("Get-Command -CommandType Alias,Function,Cmdlet "
-                          "-ErrorAction SilentlyContinue | ForEach-Object Name", timeout=20)
-        names = [n.strip() for n in (out or "").splitlines() if n.strip()]
-        if not names:
-            return list(FALLBACK_COMMANDS)
+        out = self._query("Get-Command -CommandType Alias,Function,Cmdlet -ErrorAction "
+                          "SilentlyContinue | ForEach-Object { \"$($_.CommandType)`t$($_.Name)\" }",
+                          timeout=20)
+        data: Dict[str, List[str]] = {"names": [], "aliases": []}
+        for line in (out or "").splitlines():
+            kind, _, name = line.strip().partition("\t")
+            if name:
+                data["names"].append(name)
+                if kind == "Alias":
+                    data["aliases"].append(name)
+        if not data["names"]:
+            return fallback
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(json.dumps(names), encoding="utf-8")
+            cache.write_text(json.dumps(data), encoding="utf-8")
         except OSError:
             pass
-        return names
+        return data
 
     def parameters_of(self, command_name: str) -> List[str]:
         safe = command_name.replace("'", "''")

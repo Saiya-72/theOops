@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 import threading
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Set
 
 from ..utils import WINDOWS, get_all_executables, which
 
@@ -93,6 +93,10 @@ class Shell:
     # ---- knowledge -------------------------------------------------------
     def known_commands(self) -> List[str]:
         return sorted(set(self.builtins) | set(get_all_executables()))
+
+    def demoted_commands(self) -> Set[str]:
+        """Known commands that should lose ties to equally close ones."""
+        return set()
 
     # ---- composition -----------------------------------------------------
     def and_(self, *commands: str) -> str:

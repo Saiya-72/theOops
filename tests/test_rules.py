@@ -9,12 +9,16 @@ from oops import helpers
 @pytest.fixture(autouse=True)
 def fake_commands(monkeypatch):
     """Deterministic 'installed programs' instead of whatever is on this machine's PATH."""
-    # Includes short PowerShell aliases (gi, gci, gc) as on a real machine: they
-    # out-score "git" for "gti" under plain difflib ratio.
-    known = ["git", "gi", "gci", "gc", "Get-ChildItem", "Get-Content", "Get-Process", "npm", "node", "docker",
-             "python", "code", "winget", "ipconfig", "where", "dir"]
+    # Includes short PowerShell aliases (gi, gci, gc, gu) as on a real machine: they
+    # out-score "git" for "gti" under plain difflib ratio. cd is a compatibility
+    # alias, so unlike the others it isn't demoted.
+    known = ["git", "gi", "gci", "gc", "gu", "cd", "cmd", "Get-ChildItem", "Get-Content",
+             "Get-Process", "npm", "node", "docker", "python", "code", "winget", "ipconfig",
+             "where", "dir"]
     for name in ("powershell", "cmd"):
         monkeypatch.setattr(helpers.shell_for(name), "known_commands", lambda: known)
+    monkeypatch.setattr(helpers.shell_for("powershell"), "demoted_commands",
+                        lambda: {"gi", "gci", "gc", "gu"})
     monkeypatch.setattr(helpers.shell_for("powershell"), "parameters_of",
                         lambda c: ["Path", "LiteralPath", "Filter", "Include", "Exclude",
                                    "Recurse", "Depth", "Force", "Name", "File", "Directory"])
@@ -29,6 +33,27 @@ def test_typo_powershell(fix, template):
 
 def test_typo_cmd(fix):
     assert fix("gti push", CMD_NOT_FOUND.format("gti"), "cmd")[0] == "git push"
+
+
+def test_program_beats_equally_close_abbreviation_alias(fix):
+    # "gut" is one key away from both git and the alias gu (Get-Unique).
+    assert fix("gut status", PS7_NOT_FOUND.format("gut"))[0] == "git status"
+
+
+def test_compatibility_alias_is_not_demoted(fix):
+    # "cdd" is one key away from both cd and cmd; cd is what people type.
+    assert fix("cdd src", PS7_NOT_FOUND.format("cdd"))[0] == "cd src"
+
+
+def test_demoted_commands_are_abbreviation_aliases_only(monkeypatch, tmp_path):
+    from oops.shells import powershell
+    sh = powershell.PowerShell()
+    monkeypatch.setattr(powershell, "cache_dir", lambda: tmp_path)
+    monkeypatch.setattr(powershell, "WINDOWS", True)
+    monkeypatch.setattr(sh, "_query", lambda *a, **k: (
+        "Alias\tgi\nAlias\tls\nAlias\tCD\nCmdlet\tGet-Item\nFunction\tmkdir\n"))
+    assert sh.demoted_commands() == {"gi"}
+    assert {"gi", "ls", "CD", "Get-Item", "mkdir"} <= set(sh.known_commands())
 
 
 def test_cmdlet_typo_keeps_args(fix):

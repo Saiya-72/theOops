@@ -47,14 +47,13 @@ def get_closest(word: str, possibilities: Iterable[str], cutoff: float = 0.6,
 
 
 def get_close_matches(word: str, possibilities: Iterable[str], n: Optional[int] = None,
-                      cutoff: float = 0.6) -> List[str]:
+                      cutoff: float = 0.6, demote: Iterable[str] = ()) -> List[str]:
     """Case-insensitive fuzzy matching that returns the original casing.
 
     difflib decides what counts as "close" (``cutoff``), but its ratio ranks
     typos badly: ``gti`` scores 0.80 against the alias ``gi`` and only 0.67
-    against ``git``. So every hit above the cutoff is re-ranked by edit
-    distance with transpositions counting as one edit, then by whether the
-    candidate uses exactly the typed letters, then by difflib's ratio.
+    against ``git``. So every hit above the cutoff is re-ranked by
+    ``_rank_key``. Names in ``demote`` lose ties to equally close names.
     """
     from .conf import settings
 
@@ -63,10 +62,18 @@ def get_close_matches(word: str, possibilities: Iterable[str], n: Optional[int] 
     for p in possibilities:
         by_lower.setdefault(p.lower(), p)
     w = word.lower()
+    demoted = {d.lower() for d in demote}
     hits = difflib.get_close_matches(w, list(by_lower), n=len(by_lower) or 1, cutoff=cutoff)
-    hits.sort(key=lambda h: (_typo_distance(w, h), sorted(h) != sorted(w),
-                             -difflib.SequenceMatcher(None, w, h).ratio()))
+    hits.sort(key=lambda h: _rank_key(w, h, h in demoted))
     return [by_lower[h] for h in hits[:n]]
+
+
+def _rank_key(word: str, hit: str, demoted: bool = False) -> tuple:
+    """Fewest mistakes first (a swap counts as one); then, among equally close
+    names, ones using exactly the typed letters; then names not demoted;
+    then difflib's ratio."""
+    return (_typo_distance(word, hit), sorted(hit) != sorted(word), demoted,
+            -difflib.SequenceMatcher(None, word, hit).ratio())
 
 
 def _typo_distance(a: str, b: str) -> int:

@@ -12,6 +12,8 @@ def match(command):
 
 def get_new_command(command):
     missing = not_found_name(command)
-    known = shell_for(command.shell).known_commands()
-    candidates = [c for c in get_close_matches(missing, known) if c.lower() != missing.lower()]
+    shell = shell_for(command.shell)
+    candidates = [c for c in get_close_matches(missing, shell.known_commands(),
+                                               demote=shell.demoted_commands())
+                  if c.lower() != missing.lower()]
     return [replace_argument(command.script, missing, c) for c in candidates]
