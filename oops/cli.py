@@ -126,7 +126,12 @@ def _rerun(shell, script: str) -> str:
         return ""
     slow = name in {s.lower() for s in settings.slow_commands}
     timeout = settings.wait_slow_command if slow else settings.wait_command
-    return shell.rerun(script, timeout) or ""
+    output = shell.rerun(script, timeout)
+    if output is None:
+        argv = shell.rerun_argv(script)
+        exe = argv[0] if isinstance(argv, list) else argv.split()[0]
+        show(f"oops: couldn't re-run the command to read its error ({exe!r} failed to start).\n")
+    return output or ""
 
 
 if __name__ == "__main__":

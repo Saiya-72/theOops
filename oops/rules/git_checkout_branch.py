@@ -10,7 +10,8 @@ priority = 1000
 def _branches():
     try:
         res = subprocess.run(["git", "branch", "-a", "--format=%(refname:short)"],
-                             capture_output=True, text=True, timeout=5)
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                             timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         return []
     names = set()

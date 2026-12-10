@@ -56,8 +56,12 @@ class Shell:
     @staticmethod
     def _kill_tree(proc: subprocess.Popen) -> None:
         if WINDOWS:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            except OSError:
+                proc.kill()
         else:
             import signal
             try:

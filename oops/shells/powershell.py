@@ -59,6 +59,15 @@ def ps_literal(s: str) -> str:
     return '"' + "".join(out) + '"'
 
 
+def _builtin_powershell() -> Optional[str]:
+    """Windows PowerShell 5.1's fixed location, for when PATH has been trimmed."""
+    root = os.environ.get("SystemRoot") or os.environ.get("windir")
+    if not root:
+        return None
+    path = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return path if os.path.isfile(path) else None
+
+
 class PowerShell(Shell):
     name = "powershell"
     friendly_name = "PowerShell"
@@ -66,7 +75,7 @@ class PowerShell(Shell):
     @property
     def exe(self) -> str:
         return (os.environ.get("OOPS_SHELL_EXE")
-                or which("pwsh") or which("powershell") or "powershell")
+                or which("pwsh") or which("powershell") or _builtin_powershell() or "powershell")
 
     @property
     def version(self) -> tuple:

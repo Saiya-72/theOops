@@ -1,7 +1,10 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
+
+import pytest
 
 from conftest import CMD_NOT_FOUND, PS7_NOT_FOUND
 from oops.cli import main
@@ -14,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def run(*args, env=None):
     e = dict(os.environ, **(env or {}))
     return subprocess.run([sys.executable, "-m", "oops", *args], cwd=ROOT, env=e,
-                          capture_output=True, text=True, timeout=60)
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
 
 
 def test_end_to_end_stdout():
@@ -108,6 +111,24 @@ def test_broken_user_rule_is_ignored(tmp_path):
     assert res.stdout.strip() == "Get-Command git", res.stderr
 
 
+def test_rerun_that_cannot_start_says_so(monkeypatch, capsys):
+    from oops import cli
+    monkeypatch.setattr(PowerShell, "rerun", lambda self, s, t: None)
+    assert cli._rerun(PowerShell(), "gti status") == ""
+    assert "couldn't re-run" in capsys.readouterr().err
+
+
+def test_powershell_found_when_not_on_path(tmp_path, monkeypatch):
+    from oops.shells import powershell
+    exe = tmp_path / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"")
+    monkeypatch.delenv("OOPS_SHELL_EXE", raising=False)
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    monkeypatch.setattr(powershell, "which", lambda name: None)
+    assert PowerShell().exe == str(exe)
+
+
 def test_non_ascii_python_path_is_ascii_safe():
     from oops.shells.powershell import ps_literal
     assert ps_literal("C:\\Py\\python.exe") == "'C:\\Py\\python.exe'"
@@ -116,6 +137,7 @@ def test_non_ascii_python_path_is_ascii_safe():
     assert text.isascii()
 
 
+@pytest.mark.skipif(shutil.which("sh") is None, reason="needs a POSIX sh on PATH")
 def test_rerun_captures_output_and_times_out():
     import time
     from oops.shells.base import Shell

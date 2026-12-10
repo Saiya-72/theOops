@@ -56,7 +56,8 @@ class Cmd(Shell):
         except Exception:
             pass
         try:
-            res = subprocess.run(["doskey", "/history"], capture_output=True, shell=True)
+            res = subprocess.run(["doskey", "/history"], stdin=subprocess.DEVNULL,
+                                 capture_output=True, shell=True)
             return self.decode(res.stdout).splitlines()
         except OSError:
             return []
