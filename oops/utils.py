@@ -48,15 +48,40 @@ def get_closest(word: str, possibilities: Iterable[str], cutoff: float = 0.6,
 
 def get_close_matches(word: str, possibilities: Iterable[str], n: Optional[int] = None,
                       cutoff: float = 0.6) -> List[str]:
-    """Case-insensitive difflib matching that returns the original casing."""
+    """Case-insensitive fuzzy matching that returns the original casing.
+
+    difflib decides what counts as "close" (``cutoff``), but its ratio ranks
+    typos badly: ``gti`` scores 0.80 against the alias ``gi`` and only 0.67
+    against ``git``. So every hit above the cutoff is re-ranked by edit
+    distance with transpositions counting as one edit, then by whether the
+    candidate uses exactly the typed letters, then by difflib's ratio.
+    """
     from .conf import settings
 
     n = n or settings.num_close_matches
     by_lower = {}
     for p in possibilities:
         by_lower.setdefault(p.lower(), p)
-    hits = difflib.get_close_matches(word.lower(), list(by_lower), n=n, cutoff=cutoff)
-    return [by_lower[h] for h in hits]
+    w = word.lower()
+    hits = difflib.get_close_matches(w, list(by_lower), n=len(by_lower) or 1, cutoff=cutoff)
+    hits.sort(key=lambda h: (_typo_distance(w, h), sorted(h) != sorted(w),
+                             -difflib.SequenceMatcher(None, w, h).ratio()))
+    return [by_lower[h] for h in hits[:n]]
+
+
+def _typo_distance(a: str, b: str) -> int:
+    """Optimal-string-alignment distance: insert/delete/substitute/swap = 1."""
+    prev2: List[int] = []
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = a[i - 1] != b[j - 1]
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return prev[-1]
 
 
 def replace_argument(script: str, old: str, new: str) -> str:

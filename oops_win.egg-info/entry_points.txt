@@ -1,2 +1,0 @@
-[console_scripts]
-oops-win = oops.cli:main

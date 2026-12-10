@@ -1,0 +1,16 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Build and packaging output
+build/
+dist/
+*.egg-info/
+
+# Test and tool caches
+.pytest_cache/
+.venv/
+venv/
+
+# Local config dir used by the test suite
+tests/_no_config/

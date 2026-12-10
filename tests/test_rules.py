@@ -9,7 +9,9 @@ from oops import helpers
 @pytest.fixture(autouse=True)
 def fake_commands(monkeypatch):
     """Deterministic 'installed programs' instead of whatever is on this machine's PATH."""
-    known = ["git", "Get-ChildItem", "Get-Content", "Get-Process", "npm", "node", "docker",
+    # Includes short PowerShell aliases (gi, gci, gc) as on a real machine: they
+    # out-score "git" for "gti" under plain difflib ratio.
+    known = ["git", "gi", "gci", "gc", "Get-ChildItem", "Get-Content", "Get-Process", "npm", "node", "docker",
              "python", "code", "winget", "ipconfig", "where", "dir"]
     for name in ("powershell", "cmd"):
         monkeypatch.setattr(helpers.shell_for(name), "known_commands", lambda: known)
